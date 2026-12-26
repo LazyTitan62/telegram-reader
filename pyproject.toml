@@ -1,0 +1,25 @@
+[project]
+name = "telegram-reader"
+version = "0.1.0"
+description = "Read-only MCP server for the Telegram chats you choose"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "keyring>=25,<26",
+    "mcp>=2.4,<3",
+    "telethon==1.46.0",
+]
+
+[project.scripts]
+telegram-reader = "telegram_reader.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.24"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
