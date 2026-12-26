@@ -91,3 +91,7 @@ uv run pytest
 ```
 
 The tests replace only the network and the Keychain. They need no Telegram account.
+
+## License
+
+[MIT](LICENSE)
