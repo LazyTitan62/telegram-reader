@@ -1,7 +1,7 @@
 """Settings on disk, secrets in the system keychain.
 
     ~/.config/telegram-reader/config.json   approved chats and when the login expires
-    Keychain, service "telegram-reader"     the login key and the API hash
+    Keychain, service "telegram-reader"     the login key, the API hash and your phone number
 
 The login key is never written to a file.
 """
@@ -18,6 +18,7 @@ import keyring
 
 # A login ends this long after it was made, however much it is used.
 LOGIN_LIFETIME = timedelta(days=7)
+REMIND_BEFORE = timedelta(days=1)
 
 SERVICE = "telegram-reader"
 
@@ -37,10 +38,16 @@ class Config:
     account_id: int | None = None
     expires_at: str | None = None
     chats: list[Chat] = field(default_factory=list)
+    reminded_for: str | None = None  # the expires_at a reminder was shown for, so each login gets one
 
     def expired(self) -> bool:
         """True once the login is too old. A missing date counts as expired."""
         return self.expires_at is None or datetime.now(timezone.utc) >= datetime.fromisoformat(self.expires_at)
+
+    def reminder_due(self) -> bool:
+        if self.expires_at is None or self.expired() or self.reminded_for == self.expires_at:
+            return False
+        return datetime.now(timezone.utc) >= datetime.fromisoformat(self.expires_at) - REMIND_BEFORE
 
 
 def new_expiry() -> str:
@@ -100,3 +107,11 @@ def load_api_hash() -> str | None:
 
 def save_api_hash(api_hash: str) -> None:
     keyring.set_password(SERVICE, "api-hash", api_hash)
+
+
+def load_phone() -> str | None:
+    return _get("phone")
+
+
+def save_phone(phone: str) -> None:
+    keyring.set_password(SERVICE, "phone", phone)

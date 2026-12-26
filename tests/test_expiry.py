@@ -60,6 +60,21 @@ async def test_hourly_job(telegram):
     assert ended_at_telegram(telegram) == 1
 
 
+async def test_one_reminder_the_day_before_and_one_notice_at_the_end(telegram, notifications):
+    age(5.9)
+    await cli.expire()
+    assert notifications == []
+    age(6.1)
+    await cli.expire()
+    await cli.expire()
+    assert notifications == ["Telegram login ends soon"]
+    assert telegram.sent == [] and not cfg.load_config().expired()  # a reminder neither ends nor extends the login
+    age(7.01)
+    await cli.expire()
+    await cli.expire()
+    assert notifications == ["Telegram login ends soon", "Telegram login ended"]
+
+
 async def test_already_ended_from_the_phone(telegram):
     age(8)
     telegram.fail = errors.AuthKeyUnregisteredError(request=None)

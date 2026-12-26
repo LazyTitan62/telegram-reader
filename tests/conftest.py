@@ -7,6 +7,7 @@ import pytest
 from keyring.backend import KeyringBackend
 from telethon import TelegramClient, functions, types
 
+from telegram_reader import autoexpire, notify
 from telegram_reader import config as cfg
 
 T0 = datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc)
@@ -93,6 +94,16 @@ class FakeTelegram:
             users=[user(ME, "Me", me=True), user(ANA, "Ana")],
             topics=[],
         )
+
+
+@pytest.fixture(autouse=True)
+def notifications(tmp_path, monkeypatch):
+    """Keep every test away from this Mac's real expiry job, and collect notifications instead of showing them."""
+    shown = []
+    monkeypatch.setattr(autoexpire, "plist_path", lambda: tmp_path / "LaunchAgents" / "expire.plist")
+    monkeypatch.setattr(autoexpire, "_launchctl", lambda *args: True)
+    monkeypatch.setattr(notify, "send", lambda title, text: shown.append(title) or True)
+    return shown
 
 
 @pytest.fixture

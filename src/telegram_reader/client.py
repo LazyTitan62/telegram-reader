@@ -37,7 +37,10 @@ LOGIN = (READ - READ_CHAT) | {
     functions.updates.GetDifferenceRequest,
 }
 
-LOGOUT = frozenset({functions.help.GetConfigRequest, functions.auth.LogOutRequest})
+# Connecting asks who is logged in, so ending a login needs that too.
+LOGOUT = frozenset(
+    {functions.help.GetConfigRequest, functions.users.GetUsersRequest, functions.auth.LogOutRequest}
+)
 
 
 class BlockedRequest(RuntimeError):
@@ -73,6 +76,15 @@ class GuardedClient(TelegramClient):
             app_version="0.1.0",
             receive_updates=False,
         )
+
+    async def _on_login(self, user):
+        """Telethon calls this on every connect, and its version also fetches the account's updates.
+
+        Those can hold messages from any chat, and nothing here uses them, so remember only who is logged in.
+        """
+        self._mb_entity_cache.set_self_user(user.id, user.bot, user.access_hash)
+        self._authorized = True
+        return user
 
     async def _call(self, sender, request, *args, **kwargs):
         for r in request if utils.is_list_like(request) else [request]:

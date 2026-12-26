@@ -5,7 +5,7 @@ Lets Claude read the Telegram chats you approve, and nothing else. It is a small
 - **Approved chats only.** Claude sees no chat until you pick it. Every request is checked against your list before it leaves the Mac.
 - **Read only.** Sending, editing, deleting and marking as read are blocked in the client, not just left out.
 - **7-day logins.** Each login ends 7 days after you made it, however much it is used. It is ended at Telegram too, so a copied key stops working.
-- **Key in the Keychain.** The login key is never written to a file.
+- **Key in the Keychain.** The login key is never written to a file. Your API hash and phone number are kept there too.
 
 ## Set up
 
@@ -28,7 +28,15 @@ For the Claude desktop app, add this to `claude_desktop_config.json` with the fu
 
 ## Every 7 days
 
-Run `uv run telegram-reader login` again. It replaces the key in the Keychain for you, and your approved chats are kept.
+A Mac notification reminds you the day before the login ends, and another tells you when it has ended.
+
+Run `uv run telegram-reader login` again. It replaces the key in the Keychain for you, and your approved chats are kept. Your API id, API hash and phone number are remembered, so you only type the login code and your two-step password.
+
+To do that with a double-click, put a link to the login script on your Desktop, once:
+
+```sh
+ln -s "$PWD/telegram-login.command" ~/Desktop/"Telegram login.command"
+```
 
 ## Commands
 
@@ -38,7 +46,7 @@ Run `uv run telegram-reader login` again. It replaces the key in the Keychain fo
 | `chats` | Choose which chats Claude may read |
 | `status` | Show when the login ends and which chats are approved |
 | `logout` | End the login now |
-| `expire` | End the login if it is over 7 days old. An hourly job runs this for you |
+| `expire` | End the login if it is over 7 days old, and remind you the day before. An hourly job runs this for you |
 
 ## Tools Claude gets
 
@@ -60,4 +68,4 @@ Run `uv run telegram-reader login` again. It replaces the key in the Keychain fo
 uv run pytest
 ```
 
-The tests replace only the network and the Keychain. They need no Telegram account.
+The tests replace only the network, the Keychain, the hourly job and notifications. They need no Telegram account.

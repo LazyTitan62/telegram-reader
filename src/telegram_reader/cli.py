@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import sys
 from datetime import datetime
 from getpass import getpass
@@ -11,9 +12,12 @@ from getpass import getpass
 from keyring.errors import KeyringError
 from telethon import errors, types, utils
 
-from . import autoexpire
+from . import autoexpire, notify
 from . import config as cfg
 from .client import LOGIN, PICK_CHATS, GuardedClient, end_login
+
+
+LOG_IN_AGAIN = "To log in again, open Telegram login on your Desktop, or run telegram-reader login."
 
 
 def _when(iso: str) -> str:
@@ -25,7 +29,24 @@ def _ask_api_keys() -> tuple[int, str]:
     print('under "API development tools".\n')
     while not (api_id := input("API id: ").strip()).isdigit():
         print("The API id is a number.")
-    return int(api_id), getpass("API hash (hidden as you type): ").strip()
+    # Checked here because Telegram's own error does not say which of the two is wrong. Never print the hash.
+    while not re.fullmatch(r"[0-9a-f]{32}", api_hash := getpass("API hash (hidden as you type): ").strip().lower()):
+        print(f"The API hash is 32 characters, only 0-9 and a-f. That was {len(api_hash)} characters. Paste it again.")
+    return int(api_id), api_hash
+
+
+def _ask_phone() -> str:
+    saved = cfg.load_phone()
+    if saved is None:
+        return input("Phone number, with country code: ").strip()
+    return input(f"Phone number (press Enter for the one ending {saved[-2:]}): ").strip() or saved
+
+
+def _ask_password() -> str:
+    password = getpass("Two-step verification password (hidden as you type): ")
+    # Telethon waits out short rate limits and dropped connections in silence, which looks like a hang.
+    print("Checking with Telegram. This can take a minute or two.", flush=True)
+    return password
 
 
 def _drop_orphan_key() -> bool:
@@ -50,9 +71,9 @@ async def login() -> int:
     client = GuardedClient(None, config.api_id, api_hash, allowed=LOGIN)
     try:
         await client.start(
-            phone=lambda: input("Phone number, with country code: ").strip(),
+            phone=_ask_phone,
             code_callback=lambda: input("Login code from Telegram: ").strip(),
-            password=lambda: getpass("Two-step verification password: "),
+            password=_ask_password,
         )
         me = await client.get_me()
         if config.account_id != me.id:
@@ -68,6 +89,8 @@ async def login() -> int:
     if not autoexpire.install():
         print("The hourly expiry job could not be installed, so the login ends the first time")
         print("telegram-reader runs after that date. To end it sooner: telegram-reader logout")
+    if me.phone:
+        cfg.save_phone(me.phone)
     if not config.chats:
         print("Claude cannot read anything yet. Next: telegram-reader chats")
     return 0
@@ -163,8 +186,16 @@ async def logout() -> int:
 async def expire() -> int:
     config = cfg.load_config()
     # Looks at the date first, so the keychain is only opened when there is something to end.
-    if config and config.expires_at and config.expired() and await end_login():
+    if config is None or config.expires_at is None:
+        return 0
+    if config.expired() and await end_login():
         print("The login expired and was ended.")
+        notify.send("Telegram login ended", f"Claude can no longer read your chats. {LOG_IN_AGAIN}")
+    elif config.reminder_due() and notify.send(
+        "Telegram login ends soon", f"It ends {_when(config.expires_at)}. {LOG_IN_AGAIN}"
+    ):
+        config.reminded_for = config.expires_at
+        cfg.save_config(config)
     return 0
 
 
@@ -176,7 +207,7 @@ def main() -> None:
     pick.add_argument("--limit", type=int, default=60, help="how many recent chats to list (default 60)")
     commands.add_parser("status", help="show when the login expires and which chats are approved")
     commands.add_parser("logout", help="end the login now")
-    commands.add_parser("expire", help="end the login if it is more than 7 days old (runs hourly by itself)")
+    commands.add_parser("expire", help="end the login if it is more than 7 days old, and remind you the day before (runs hourly by itself)")
     commands.add_parser("serve", help="run the MCP server (Claude starts this itself)")
     args = parser.parse_args()
 
