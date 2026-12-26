@@ -12,16 +12,12 @@ from getpass import getpass
 from keyring.errors import KeyringError
 from telethon import errors, types, utils
 
-from . import autoexpire, notify
 from . import config as cfg
 from .client import LOGIN, PICK_CHATS, GuardedClient, end_login
 
 
-LOG_IN_AGAIN = "To log in again, open Telegram login on your Desktop, or run telegram-reader login."
-
-
 def _when(iso: str) -> str:
-    return datetime.fromisoformat(iso).astimezone().strftime("%A, %B %d at %H:%M")
+    return datetime.fromisoformat(iso).astimezone().strftime("%A, %B %d, %Y at %H:%M")
 
 
 def _ask_api_keys() -> tuple[int, str]:
@@ -78,17 +74,14 @@ async def login() -> int:
         me = await client.get_me()
         if config.account_id != me.id:
             config.chats = []  # approvals belong to one account
-        config.account_id, config.expires_at = me.id, cfg.new_expiry()
-        # The date first: a key with no date would never be used, but never ended either.
+        config.account_id, config.logged_in_at = me.id, cfg.now()
+        # The date first, so there is never a key that the settings say nothing about.
         cfg.save_config(config)
         cfg.save_session(client.session.save())
     finally:
         await client.disconnect()
 
-    print(f"\nLogged in until {_when(config.expires_at)}. The key is in your keychain, not in a file.")
-    if not autoexpire.install():
-        print("The hourly expiry job could not be installed, so the login ends the first time")
-        print("telegram-reader runs after that date. To end it sooner: telegram-reader logout")
+    print("\nLogged in until you run: telegram-reader logout. The key is in your keychain, not in a file.")
     if me.phone:
         cfg.save_phone(me.phone)
     if not config.chats:
@@ -123,11 +116,8 @@ def parse_picks(text: str, count: int) -> list[int]:
 
 async def chats(limit: int) -> int:
     config = cfg.load_config()
-    if config and config.expires_at and config.expired():
-        await end_login()
-        config = cfg.load_config()
     session = cfg.load_session()
-    if config is None or config.expires_at is None or session is None:
+    if config is None or config.logged_in_at is None or session is None:
         print("Not logged in. Run: telegram-reader login", file=sys.stderr)
         return 1
     client = GuardedClient(session, config.api_id, allowed=PICK_CHATS)
@@ -164,50 +154,30 @@ async def chats(limit: int) -> int:
 
 async def status() -> int:
     config = cfg.load_config()
-    if config is None or config.expires_at is None:
+    if config is None or config.logged_in_at is None:
         print("Not logged in.")
-    elif config.expired():
-        print("The login has expired. Run: telegram-reader login")
     else:
-        print(f"Logged in until {_when(config.expires_at)}.")
+        print(f"Logged in since {_when(config.logged_in_at)}.")
     names = [c.name for c in config.chats] if config else []
     print("Approved chats: " + (", ".join(names) or "none"))
     return 0
 
 
 async def logout() -> int:
-    autoexpire.remove()
     if _drop_orphan_key():
         return 0
     print("Logged out at Telegram, and the key is deleted." if await end_login() else "Not logged in.")
     return 0
 
 
-async def expire() -> int:
-    config = cfg.load_config()
-    # Looks at the date first, so the keychain is only opened when there is something to end.
-    if config is None or config.expires_at is None:
-        return 0
-    if config.expired() and await end_login():
-        print("The login expired and was ended.")
-        notify.send("Telegram login ended", f"Claude can no longer read your chats. {LOG_IN_AGAIN}")
-    elif config.reminder_due() and notify.send(
-        "Telegram login ends soon", f"It ends {_when(config.expires_at)}. {LOG_IN_AGAIN}"
-    ):
-        config.reminded_for = config.expires_at
-        cfg.save_config(config)
-    return 0
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(prog="telegram-reader", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("login", help="log in to Telegram for 7 days")
+    commands.add_parser("login", help="log in to Telegram, ending any earlier login")
     pick = commands.add_parser("chats", help="choose which chats Claude may read")
     pick.add_argument("--limit", type=int, default=60, help="how many recent chats to list (default 60)")
-    commands.add_parser("status", help="show when the login expires and which chats are approved")
+    commands.add_parser("status", help="show when you logged in and which chats are approved")
     commands.add_parser("logout", help="end the login now")
-    commands.add_parser("expire", help="end the login if it is more than 7 days old, and remind you the day before (runs hourly by itself)")
     commands.add_parser("serve", help="run the MCP server (Claude starts this itself)")
     args = parser.parse_args()
 
@@ -219,7 +189,7 @@ def main() -> None:
     if args.command in ("login", "chats") and not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.exit(f"`telegram-reader {args.command}` has to be run by a person in a terminal.")
 
-    run = {"login": login, "chats": lambda: chats(args.limit), "status": status, "logout": logout, "expire": expire}
+    run = {"login": login, "chats": lambda: chats(args.limit), "status": status, "logout": logout}
     try:
         sys.exit(asyncio.run(run[args.command]()))
     except (KeyboardInterrupt, EOFError):

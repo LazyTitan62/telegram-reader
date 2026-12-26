@@ -118,6 +118,6 @@ async def end_login(client_factory=GuardedClient) -> bool:
     finally:
         await client.disconnect()
     cfg.delete_session()
-    config.expires_at = None
+    config.logged_in_at = None
     cfg.save_config(config)
     return True

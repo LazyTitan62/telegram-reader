@@ -26,13 +26,13 @@ def sign_in(telegram, monkeypatch):
     return who
 
 
-async def test_weekly_login_replaces_the_key_and_keeps_approvals(telegram, sign_in):
+async def test_a_new_login_replaces_the_key_and_keeps_approvals(telegram, sign_in):
     before = cfg.load_config()
     assert await cli.login() == 0
     after = cfg.load_config()
     assert [type(r) for r in telegram.sent] == [functions.auth.LogOutRequest]  # the old key is dead
     assert cfg.load_session() == "new-key"
-    assert after.chats == before.chats and not after.expired()
+    assert after.chats == before.chats and after.logged_in_at
 
 
 async def test_another_account_starts_with_nothing_approved(telegram, sign_in):

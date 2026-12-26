@@ -61,7 +61,7 @@ async def test_connecting_asks_only_who_is_logged_in(wire, allowed):
 
 
 async def test_a_real_connection_can_end_the_login(wire):
-    cfg.save_config(cfg.Config(1, ME, cfg.new_expiry()))
+    cfg.save_config(cfg.Config(1, ME, cfg.now()))
     cfg.save_session("")
     assert await end_login()
     assert wire == [*CONNECT, functions.auth.LogOutRequest]
