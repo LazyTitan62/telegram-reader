@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(telegram-reader login:*)",
+      "Bash(telegram-reader chats:*)",
+      "Bash(uv run telegram-reader login:*)",
+      "Bash(uv run telegram-reader chats:*)",
+      "Bash(security find-generic-password:*)",
+      "Read(~/.config/telegram-reader/**)",
+      "Edit(~/.config/telegram-reader/**)"
+    ]
+  }
+}
