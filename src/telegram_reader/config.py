@@ -99,6 +99,11 @@ def save_api_hash(api_hash: str) -> None:
     keyring.set_password(SERVICE, "api-hash", api_hash)
 
 
+def delete_api_hash() -> None:
+    if _get("api-hash") is not None:
+        keyring.delete_password(SERVICE, "api-hash")
+
+
 def load_phone() -> str | None:
     return _get("phone")
 

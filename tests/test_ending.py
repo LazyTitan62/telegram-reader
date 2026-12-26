@@ -83,7 +83,7 @@ async def test_settings_from_when_logins_ended_after_7_days_still_work(telegram)
     assert ended_at_telegram(telegram) == 0
 
 
-@pytest.mark.parametrize("command", ["login", "chats"])
+@pytest.mark.parametrize("command", ["setup", "login", "chats", "connect"])
 def test_approving_needs_a_person_at_a_terminal(command, monkeypatch, home):
     monkeypatch.setattr("sys.argv", ["telegram-reader", command])
     with pytest.raises(SystemExit, match="by a person"):

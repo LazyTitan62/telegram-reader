@@ -1,10 +1,18 @@
 {
   "permissions": {
     "deny": [
+      "Bash(telegram-reader setup:*)",
+      "Bash(uv run telegram-reader setup:*)",
+      "Bash(.venv/bin/telegram-reader setup:*)",
       "Bash(telegram-reader login:*)",
-      "Bash(telegram-reader chats:*)",
       "Bash(uv run telegram-reader login:*)",
+      "Bash(.venv/bin/telegram-reader login:*)",
+      "Bash(telegram-reader chats:*)",
       "Bash(uv run telegram-reader chats:*)",
+      "Bash(.venv/bin/telegram-reader chats:*)",
+      "Bash(telegram-reader connect:*)",
+      "Bash(uv run telegram-reader connect:*)",
+      "Bash(.venv/bin/telegram-reader connect:*)",
       "Bash(security find-generic-password:*)",
       "Read(~/.config/telegram-reader/**)",
       "Edit(~/.config/telegram-reader/**)"
