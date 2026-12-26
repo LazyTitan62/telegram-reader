@@ -37,6 +37,8 @@ You need [uv](https://docs.astral.sh/uv/) and your own Telegram API id and hash 
 Keep the folder out of Documents, Desktop and Downloads. macOS can stop apps such as Claude from reading those.
 
 ```sh
+git clone https://github.com/LazyTitan62/telegram-reader.git
+cd telegram-reader
 uv sync
 uv run telegram-reader login    # phone number, code, two-step password
 uv run telegram-reader chats    # choose what Claude may read
