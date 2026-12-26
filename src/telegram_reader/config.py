@@ -1,7 +1,7 @@
 """Settings on disk, secrets in the system keychain.
 
-    ~/.config/telegram-reader/config.json   approved chats and when the login expires
-    Keychain, service "telegram-reader"     the login key and the API hash
+    ~/.config/telegram-reader/config.json   approved chats and when you logged in
+    Keychain, service "telegram-reader"     the login key, the API hash and your phone number
 
 The login key is never written to a file.
 """
@@ -15,9 +15,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import keyring
-
-# A login ends this long after it was made, however much it is used.
-LOGIN_LIFETIME = timedelta(days=7)
 
 SERVICE = "telegram-reader"
 
@@ -35,16 +32,12 @@ class Chat:
 class Config:
     api_id: int
     account_id: int | None = None
-    expires_at: str | None = None
+    logged_in_at: str | None = None  # None means logged out
     chats: list[Chat] = field(default_factory=list)
 
-    def expired(self) -> bool:
-        """True once the login is too old. A missing date counts as expired."""
-        return self.expires_at is None or datetime.now(timezone.utc) >= datetime.fromisoformat(self.expires_at)
 
-
-def new_expiry() -> str:
-    return (datetime.now(timezone.utc) + LOGIN_LIFETIME).isoformat(timespec="seconds")
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
 def home() -> Path:
@@ -61,6 +54,10 @@ def load_config() -> Config | None:
         raw = json.loads(config_path().read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
+    # Logins used to end after 7 days, and older files hold that end date.
+    raw.pop("reminded_for", None)
+    if ended := raw.pop("expires_at", None):
+        raw["logged_in_at"] = (datetime.fromisoformat(ended) - timedelta(days=7)).isoformat(timespec="seconds")
     return Config(**{**raw, "chats": [Chat(**c) for c in raw.get("chats", [])]})
 
 
@@ -100,3 +97,11 @@ def load_api_hash() -> str | None:
 
 def save_api_hash(api_hash: str) -> None:
     keyring.set_password(SERVICE, "api-hash", api_hash)
+
+
+def load_phone() -> str | None:
+    return _get("phone")
+
+
+def save_phone(phone: str) -> None:
+    keyring.set_password(SERVICE, "phone", phone)

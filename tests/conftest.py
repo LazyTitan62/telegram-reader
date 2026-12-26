@@ -123,6 +123,6 @@ def telegram(home, monkeypatch):
         cfg.Chat(TEAM, 9000, "group", "channel", "Team Chat"),
         cfg.Chat(OLD, 0, "group", "chat", "Old Team"),
     ]
-    cfg.save_config(cfg.Config(1, ME, cfg.new_expiry(), chats))
+    cfg.save_config(cfg.Config(1, ME, cfg.now(), chats))
     cfg.save_session("")  # an empty session string is valid; the network is fake
     return fake

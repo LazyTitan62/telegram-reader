@@ -24,7 +24,7 @@ class Sender:
 
 @pytest.fixture
 async def client(home):
-    cfg.save_config(cfg.Config(1, 1, cfg.new_expiry(), [cfg.Chat(5, 6, "person", "user", "Ana")]))
+    cfg.save_config(cfg.Config(1, 1, cfg.now(), [cfg.Chat(5, 6, "person", "user", "Ana")]))
     c = GuardedClient(None, 1, "hash", allowed=READ)
     c._sender = Sender()
     c._mb_entity_cache.set_self_user(1, False, 1)  # known account, so no lookup comes first

@@ -10,7 +10,7 @@ from keyring.errors import KeyringError
 from telethon import errors, types, utils
 
 from . import config as cfg
-from .client import READ, GuardedClient, end_login
+from .client import READ, GuardedClient
 
 
 class ReaderError(Exception):
@@ -18,7 +18,6 @@ class ReaderError(Exception):
 
 
 NOT_LOGGED_IN = "Not logged in to Telegram. Run `telegram-reader login` in a terminal."
-EXPIRED = "The 7-day Telegram login has expired. Run `telegram-reader login` in a terminal to start a new one."
 NO_CHATS = "No chats are approved yet. Run `telegram-reader chats` in a terminal to choose some."
 
 _DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -91,7 +90,7 @@ class Reader:
     def __init__(self, client_factory=GuardedClient):
         self._factory = client_factory
         self._client = None
-        self._login = None  # the expiry date of the login in use, which is unique to it
+        self._login = None  # when the login in use was made, which is unique to it
         self._lock = asyncio.Lock()
 
     def chats(self) -> list[cfg.Chat]:
@@ -115,24 +114,20 @@ class Reader:
         raise ReaderError(f"{wanted!r} is not an approved chat. Approved: {listing}.")
 
     async def _connected(self):
-        """A connected client. Checks the login's age every time, so a server left running cannot outlive it."""
+        """A connected client. Checks the login every time, so a server left running notices a logout or a new login."""
         async with self._lock:
             config = cfg.load_config()
-            if config is None or config.expires_at is None:
+            if config is None or config.logged_in_at is None:
                 await self.close()
                 raise ReaderError(NOT_LOGGED_IN)
-            if config.expired():
-                await self.close()
-                await end_login(self._factory)
-                raise ReaderError(EXPIRED)
-            if config.expires_at != self._login:  # first use, or a new login since
+            if config.logged_in_at != self._login:  # first use, or a new login since
                 await self.close()
             if self._client is None:
                 session = cfg.load_session()
                 if session is None:
                     raise ReaderError(NOT_LOGGED_IN)
                 self._client = self._factory(session, config.api_id, allowed=READ)
-                self._login = config.expires_at
+                self._login = config.logged_in_at
             if not self._client.is_connected():
                 await self._client.connect()
             return self._client

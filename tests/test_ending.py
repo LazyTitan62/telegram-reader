@@ -1,18 +1,20 @@
+"""A login has no time limit. When it does end, it ends at Telegram before the key is deleted."""
+
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
 from mcp import Client
 from telethon import errors, functions
 
-from telegram_reader import autoexpire, cli
+from telegram_reader import cli
 from telegram_reader import config as cfg
 from telegram_reader.server import build_server
 
 
-def age(days):
-    """Pretend the login was made this many days ago."""
+def set_login_date(value):
     config = cfg.load_config()
-    config.expires_at = (datetime.now(timezone.utc) + cfg.LOGIN_LIFETIME - timedelta(days=days)).isoformat()
+    config.logged_in_at = value
     cfg.save_config(config)
 
 
@@ -20,57 +22,41 @@ def ended_at_telegram(telegram):
     return [type(r) for r in telegram.sent].count(functions.auth.LogOutRequest)
 
 
-def test_lifetime_is_seven_days():
-    left = datetime.fromisoformat(cfg.new_expiry()) - datetime.now(timezone.utc)
-    assert timedelta(days=6, hours=23) < left <= timedelta(days=7)
-
-
-async def test_works_until_day_seven_then_ends_everywhere(telegram):
+async def test_an_old_login_still_works(telegram):
+    set_login_date((datetime.now(timezone.utc) - timedelta(days=400)).isoformat())
     async with Client(build_server()) as client:
-        age(6.99)
         assert not (await client.call_tool("read_messages", {"chat": "Ana"})).is_error
-        age(7.01)  # the same server, still running and connected
-        result = await client.call_tool("read_messages", {"chat": "Ana"})
-        assert result.is_error and "expired" in result.content[0].text
-        assert ended_at_telegram(telegram) == 1
-        assert cfg.load_session() is None
+    assert ended_at_telegram(telegram) == 0
+
+
+async def test_logout_ends_everywhere_and_keeps_approvals(telegram):
+    async with Client(build_server()) as client:
+        assert not (await client.call_tool("read_messages", {"chat": "Ana"})).is_error
+        await cli.logout()  # the same server, still running and connected
         result = await client.call_tool("read_messages", {"chat": "Ana"})
         assert result.is_error and "telegram-reader login" in result.content[0].text
-    assert [c.name for c in cfg.load_config().chats] == ["Ana", "Team Chat", "Old Team"]  # approvals are kept
+    assert ended_at_telegram(telegram) == 1 and cfg.load_session() is None
+    assert [c.name for c in cfg.load_config().chats] == ["Ana", "Team Chat", "Old Team"]
 
 
 async def test_offline_keeps_the_key_so_it_can_still_be_ended(telegram):
-    age(8)
     telegram.fail = ConnectionError("offline")
-    async with Client(build_server()) as client:
-        assert (await client.call_tool("read_messages", {"chat": "Ana"})).is_error
+    with pytest.raises(ConnectionError):
+        await cli.logout()
     assert cfg.load_session() is not None
     telegram.fail = None
-    await cli.expire()
+    await cli.logout()
     assert cfg.load_session() is None and ended_at_telegram(telegram) == 2
 
 
-async def test_hourly_job(telegram):
-    await cli.expire()
-    assert cfg.load_session() is not None and telegram.sent == []
-    age(7.01)
-    await cli.expire()
-    assert cfg.load_session() is None and ended_at_telegram(telegram) == 1
-    await cli.expire()
-    assert ended_at_telegram(telegram) == 1
-
-
 async def test_already_ended_from_the_phone(telegram):
-    age(8)
     telegram.fail = errors.AuthKeyUnregisteredError(request=None)
-    await cli.expire()
+    await cli.logout()
     assert cfg.load_session() is None
 
 
 async def test_a_login_with_no_date_is_not_used(telegram):
-    config = cfg.load_config()
-    config.expires_at = None
-    cfg.save_config(config)
+    set_login_date(None)
     async with Client(build_server()) as client:
         assert (await client.call_tool("read_messages", {"chat": "Ana"})).is_error
     assert telegram.sent == []
@@ -82,14 +68,19 @@ async def test_a_new_login_is_picked_up_without_a_restart(telegram):
         await cli.end_login()
         assert (await client.call_tool("read_messages", {"chat": "Ana"})).is_error
         cfg.save_session("")
-        age(0)
+        set_login_date(cfg.now())
         assert not (await client.call_tool("read_messages", {"chat": "Ana"})).is_error
 
 
-def test_job_runs_this_install_hourly():
-    job = autoexpire.job()
-    assert job["StartInterval"] == 3600 and job["RunAtLoad"]
-    assert job["ProgramArguments"][1:] == ["-m", "telegram_reader.cli", "expire"]
+async def test_settings_from_when_logins_ended_after_7_days_still_work(telegram):
+    raw = json.loads(cfg.config_path().read_text())
+    del raw["logged_in_at"]
+    raw |= {"expires_at": "2026-01-08T10:00:00+00:00", "reminded_for": None}  # long past
+    cfg.config_path().write_text(json.dumps(raw))
+    assert cfg.load_config().logged_in_at == "2026-01-01T10:00:00+00:00"
+    async with Client(build_server()) as client:
+        assert not (await client.call_tool("read_messages", {"chat": "Ana"})).is_error
+    assert ended_at_telegram(telegram) == 0
 
 
 @pytest.mark.parametrize("command", ["login", "chats"])
